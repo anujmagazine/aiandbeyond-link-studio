@@ -39,6 +39,7 @@ export default function Home() {
   const [customer, setCustomer] = useState("");
   const [campaign, setCampaign] = useState("");
   const [notes, setNotes] = useState("");
+  const [adminKey, setAdminKey] = useState("");
   const [message, setMessage] = useState("Ready to create branded links.");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -50,13 +51,20 @@ export default function Home() {
   }, [links]);
 
   useEffect(() => {
+    const savedAdminKey = window.sessionStorage.getItem("linkStudioAdminKey") ?? "";
+    setAdminKey(savedAdminKey);
+
     async function loadLinks() {
       try {
-        const response = await fetch("/api/links");
+        const response = await fetch("/api/links", {
+          headers: savedAdminKey ? { "x-admin-key": savedAdminKey } : {},
+        });
         const payload = await response.json();
         if (response.ok && Array.isArray(payload.links)) {
           setLinks(payload.links.length ? payload.links : sampleLinks);
           setMessage("Dashboard synced.");
+        } else if (response.status === 401) {
+          setMessage("Enter the admin key to sync saved links.");
         }
       } catch {
         setMessage("Using preview data until hosting is connected.");
@@ -72,9 +80,13 @@ export default function Home() {
     setMessage("Creating link...");
 
     try {
+      window.sessionStorage.setItem("linkStudioAdminKey", adminKey);
       const response = await fetch("/api/links", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...(adminKey ? { "x-admin-key": adminKey } : {}),
+        },
         body: JSON.stringify({ destinationUrl, slug, customer, campaign, notes }),
       });
       const payload = await response.json();
@@ -136,6 +148,16 @@ export default function Home() {
             <h2 className="text-xl font-semibold">Create a short link</h2>
             <p className="mt-1 text-sm text-[#65746c]">{message}</p>
           </div>
+
+          <label className="field">
+            Admin key
+            <input
+              value={adminKey}
+              onChange={(event) => setAdminKey(event.target.value)}
+              placeholder="Required after deployment"
+              type="password"
+            />
+          </label>
 
           <label className="field">
             Destination URL

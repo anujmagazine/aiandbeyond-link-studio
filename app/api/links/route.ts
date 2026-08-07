@@ -52,6 +52,20 @@ function baseUrl(request: Request) {
   return new URL(request.url).origin;
 }
 
+function isLocalRequest(request: Request) {
+  const hostname = new URL(request.url).hostname;
+  return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
+function isAdminRequest(request: Request) {
+  const configuredKey = (env as { ADMIN_KEY?: string }).ADMIN_KEY;
+  if (!configuredKey) {
+    return isLocalRequest(request);
+  }
+
+  return request.headers.get("x-admin-key") === configuredKey;
+}
+
 function toSummary(
   row: {
     id: number;
@@ -119,6 +133,10 @@ async function ensureSchema() {
 }
 
 export async function GET(request: Request) {
+  if (!isAdminRequest(request)) {
+    return Response.json({ error: "Admin key required." }, { status: 401 });
+  }
+
   try {
     await ensureSchema();
     const db = getDb();
@@ -148,6 +166,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!isAdminRequest(request)) {
+    return Response.json({ error: "Admin key required." }, { status: 401 });
+  }
+
   const payload = (await request.json()) as LinkPayload;
   const destinationUrl = payload.destinationUrl?.trim() ?? "";
   const requestedSlug = cleanSlug(payload.slug ?? "");
